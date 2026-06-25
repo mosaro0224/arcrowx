@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ArcrowX — secure conditional USDC payments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F7F5F0;
+    --card: #EFEAE0;
+    --ink: #14201C;
+    --ink-soft: #4B554F;
+    --teal: #2B6E5E;
+    --teal-deep: #1E4F43;
+    --brick: #B0432F;
+    --brick-soft: #C97A68;
+    --grey: #8A8578;
+    --line: #D8D2C2;
+    --gold: #B8924A;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    background-image: radial-gradient(circle at 1px 1px, rgba(20,32,28,0.05) 1px, transparent 0);
+    background-size: 24px 24px;
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 56px 24px 120px; }
+  header.masthead {
+    border-bottom: 3px solid var(--ink);
+    padding-bottom: 20px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand h1 { font-family: 'Source Serif 4', serif; font-weight: 700; font-size: 2.1rem; margin: 0; letter-spacing: -0.01em; }
+  .brand-row { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+  .brand-mark { width: 38px; height: 38px; flex-shrink: 0; }
+  .brand .sub { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--grey); }
+  .network-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    border: 1px solid var(--line);
+    border-radius: 100px;
+    padding: 6px 12px;
+    color: var(--ink-soft);
+    background: var(--card);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--grey); }
+  .dot.ok { background: var(--teal); box-shadow: 0 0 0 3px rgba(43,110,94,0.15); }
+  .dot.warn { background: var(--brick); box-shadow: 0 0 0 3px rgba(176,67,47,0.15); }
+  .lede { font-family: 'Source Serif 4', serif; font-size: 1.05rem; color: var(--ink-soft); margin: 18px 0 36px; max-width: 56ch; }
+  button {
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 0.88rem;
+    border-radius: 7px;
+    border: none;
+    padding: 11px 18px;
+    cursor: pointer;
+    transition: transform 0.08s ease, opacity 0.15s ease;
+  }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--teal); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--teal-deep); }
+  button.ghost { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
+  button.ghost:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+  button.danger { background: var(--brick); color: #fff; }
+  button.danger:hover:not(:disabled) { background: #8f3525; }
+  button.small { padding: 7px 12px; font-size: 0.78rem; border-radius: 6px; }
+  button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+  section.panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 28px;
+    margin-bottom: 32px;
+  }
+  section.panel h2 {
+    font-family: 'Source Serif 4', serif;
+    font-size: 1.15rem;
+    margin: 0 0 18px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  section.panel h2 .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--gold);
+    letter-spacing: 0.08em;
+  }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--ink-soft); margin-bottom: 6px; }
+  .field .hint { font-size: 0.74rem; color: var(--grey); margin-top: 4px; }
+  .field input, .field select {
+    width: 100%;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.88rem;
+    padding: 10px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .field input::placeholder { color: var(--grey); font-family: 'Inter', sans-serif; }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--teal); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 540px) { .row { grid-template-columns: 1fr; } }
+
+  .connect-banner {
+    text-align: center;
+    padding: 48px 24px;
+    border: 1.5px dashed var(--line);
+    border-radius: 10px;
+    color: var(--ink-soft);
+  }
+  .connect-banner p { max-width: 40ch; margin: 0 auto 18px; }
+
+  .ledger-empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--grey);
+    font-family: 'Source Serif 4', serif;
+    font-style: italic;
+  }
+
+  .entry {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    padding: 20px 22px;
+    margin-bottom: 14px;
+    position: relative;
+  }
+  .entry-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+  .entry-id { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--grey); }
+  .entry-desc { font-family: 'Source Serif 4', serif; font-size: 1.05rem; font-weight: 600; margin: 2px 0 0; }
+  .entry-amount { font-family: 'JetBrains Mono', monospace; font-size: 1.2rem; font-weight: 500; white-space: nowrap; }
+
+  .stamp {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 5px 11px;
+    border-radius: 100px;
+    border: 1.5px solid currentColor;
+    transform: rotate(-2deg);
+    white-space: nowrap;
+    display: inline-block;
+  }
+  .stamp.funded { color: var(--teal); }
+  .stamp.released { color: var(--teal-deep); background: rgba(43,110,94,0.1); }
+  .stamp.refunded { color: var(--grey); background: rgba(138,133,120,0.12); }
+  .stamp.disputed { color: var(--brick); background: rgba(176,67,47,0.08); }
+
+  .entry-meta { font-size: 0.8rem; color: var(--ink-soft); margin: 10px 0; display: grid; gap: 4px; }
+  .entry-meta .addr { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
+  .entry-meta .role-tag { font-size: 0.68rem; background: var(--ink); color: var(--paper); padding: 1px 6px; border-radius: 4px; margin-right: 6px; }
+
+  .entry-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+  .notes-section { margin-top: 12px; }
+  .notes-toggle {
+    background: none; border: none; padding: 4px 0; cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+    font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;
+    letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft);
+    font-weight: 500;
+  }
+  .notes-toggle:hover { color: var(--teal-deep); }
+  .notes-toggle-arrow { font-size: 0.7rem; }
+  .notes-body { margin-top: 10px; }
+  .notes-loading, .notes-empty, .notes-readonly {
+    font-size: 0.8rem; color: var(--grey); font-style: italic;
+    font-family: 'Source Serif 4', serif; padding: 4px 0 10px;
+  }
+  .notes-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .note {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 7px;
+    padding: 10px 12px;
+  }
+  .note-meta { font-size: 0.68rem; color: var(--grey); margin-bottom: 4px; font-family: 'JetBrains Mono', monospace; }
+  .note-text { font-size: 0.85rem; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+  .notes-composer { border-top: 1px dashed var(--line); padding-top: 10px; }
+  .notes-input {
+    width: 100%; min-height: 64px; resize: vertical;
+    font-family: 'Inter', sans-serif; font-size: 0.85rem;
+    padding: 9px 11px; border: 1.5px solid var(--line); border-radius: 6px;
+    background: var(--paper); color: var(--ink); margin-bottom: 8px;
+  }
+  .notes-input:focus { outline: none; border-color: var(--teal); }
+  .notes-composer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .notes-warning { font-size: 0.7rem; color: var(--grey); max-width: 38ch; }
+
+  .notes-section { margin-top: 6px; }
+  .notes-toggle {
+    background: none;
+    border: none;
+    padding: 6px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    color: var(--ink-soft);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+  }
+  .notes-toggle:hover { color: var(--teal-deep); }
+  .notes-toggle-arrow { font-size: 0.65rem; transition: transform 0.15s ease; }
+
+  .notes-body { padding-top: 8px; }
+  .notes-loading, .notes-empty { font-size: 0.78rem; color: var(--grey); font-style: italic; padding: 8px 0; }
+  .notes-readonly { font-size: 0.76rem; color: var(--grey); padding: 8px 0; }
+
+  .notes-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+  .note {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 13px;
+  }
+  .note-meta { font-size: 0.68rem; color: var(--grey); margin-bottom: 4px; }
+  .note-text { font-size: 0.85rem; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+
+  .notes-composer { margin-top: 4px; }
+  .notes-input {
+    width: 100%;
+    min-height: 64px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85rem;
+    padding: 10px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    background: var(--paper);
+    color: var(--ink);
+    resize: vertical;
+  }
+  .notes-input:focus { outline: none; border-color: var(--teal); }
+  .notes-composer-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .notes-warning { font-size: 0.68rem; color: var(--grey); max-width: 32ch; }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--paper);
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    max-width: 90vw;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    z-index: 100;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .toast.error { background: var(--brick); }
+  .toast.hidden { opacity: 0; transform: translateX(-50%) translateY(10px); pointer-events: none; }
+
+  footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 0.76rem; color: var(--grey); text-align: center; }
+  footer a { color: var(--teal); text-decoration: none; }
+  .footer-social { display: flex; justify-content: center; gap: 22px; margin-bottom: 14px; }
+  .footer-social a {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--ink-soft); font-size: 0.78rem; font-weight: 500;
+    transition: color 0.15s ease;
+  }
+  .footer-social a:hover { color: var(--teal-deep); }
+  .footer-social svg { flex-shrink: 0; }
+  .footer-divider { width: 32px; height: 1px; background: var(--line); margin: 0 auto 14px; }
+
+  .spinner {
+    display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.4);
+    border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: -2px; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-row">
+        <svg class="brand-mark" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M6 34 C6 18, 14 8, 24 8 C34 8, 42 18, 42 34"
+                fill="none" stroke="var(--teal)" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M11 34 C11 22, 17 14, 24 14 C31 14, 37 22, 37 34"
+                fill="none" stroke="var(--teal-deep)" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+          <rect x="17.5" y="26" width="13" height="11" rx="2.2" fill="var(--teal-deep)"/>
+          <path d="M20.5 26 V22.5 a3.5 3.5 0 0 1 7 0 V26" fill="none" stroke="var(--teal-deep)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="24" cy="30.5" r="1.5" fill="var(--paper)"/>
+        </svg>
+        <h1>ArcrowX</h1>
+      </div>
+      <div class="sub">Secure conditional USDC payments on Arc</div>
+    </div>
+    <div id="networkPill" class="network-pill"><span class="dot" id="networkDot"></span><span id="networkLabel">Not connected</span></div>
+  </header>
+
+  <p class="lede">Lock USDC for someone, on the condition you agree it's earned. Release it yourself, let it auto-refund if you go quiet past a deadline, or hand the decision to someone you both trust.</p>
+
+  <div id="connectGate" class="connect-banner">
+    <p>Connect a wallet to create or manage an escrow. You'll need MetaMask (or another injected wallet) on Arc Testnet.</p>
+    <button class="primary" id="connectBtn">Connect wallet</button>
+  </div>
+
+  <div id="app" style="display:none;">
+
+    <section class="panel">
+      <h2><span class="eyebrow">01</span> New escrow</h2>
+      <form id="createForm">
+        <div class="field">
+          <label for="f-desc">What's this payment for</label>
+          <input type="text" id="f-desc" placeholder="e.g. Landing page design, milestone 2" required maxlength="140">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="f-payee">Payee address</label>
+            <input type="text" id="f-payee" placeholder="0x..." required pattern="^0x[a-fA-F0-9]{40}$">
+          </div>
+          <div class="field">
+            <label for="f-amount">Amount (USDC)</label>
+            <input type="text" id="f-amount" placeholder="50.00" required inputmode="decimal">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="f-deadline">Auto-refund date</label>
+            <input type="datetime-local" id="f-deadline" required>
+            <div class="hint">If nobody releases by this date, you can reclaim the funds yourself.</div>
+          </div>
+          <div class="field">
+            <label for="f-arbiter">Arbiter address <span style="color:var(--grey); font-weight:400;">(optional)</span></label>
+            <input type="text" id="f-arbiter" placeholder="0x... or leave blank" pattern="^0x[a-fA-F0-9]{40}$|^$">
+            <div class="hint">A neutral third party who can settle a dispute, if one comes up.</div>
+          </div>
+        </div>
+        <button type="submit" class="primary" id="createBtn" style="width:100%; margin-top:8px;">Create &amp; fund escrow</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2><span class="eyebrow">02</span> Your escrows</h2>
+      <div id="ledger"><div class="ledger-empty">No escrows yet.</div></div>
+    </section>
+
+  </div>
+
+  <footer>
+    <div class="footer-social">
+      <a href="https://x.com/ArcrowX" target="_blank" rel="noopener noreferrer" aria-label="ArcrowX on X">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <path d="M18.9 2H22l-7.6 8.7L23 22h-6.9l-5.4-7-6.2 7H1.3l8.1-9.3L1 2h7l4.9 6.4L18.9 2zm-2.4 18h1.9L7.6 4H5.6l10.9 16z"/>
+        </svg>
+        <span>X</span>
+      </a>
+      <a href="https://t.me/ArcrowX" target="_blank" rel="noopener noreferrer" aria-label="ArcrowX on Telegram">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <path d="M21.5 4.5l-3.1 14.9c-.2 1-.9 1.3-1.7.8l-4.7-3.5-2.3 2.2c-.3.3-.6.4-1 .2l.4-4.9 9-8.1c.4-.4-.1-.6-.6-.3l-11.1 7-4.8-1.5c-1-.3-1-.9.2-1.4L20 3.4c.8-.3 1.6.2 1.5 1.1z"/>
+        </svg>
+        <span>Telegram</span>
+      </a>
+    </div>
+    <div class="footer-divider"></div>
+    Arc Testnet only — this is test infrastructure, not a production deployment.
+    Contract: <span id="contractAddrFooter">not configured</span>
+  </footer>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script>
+// ───────────────────────────────────────────────────────────
+// Configuration — fill in ESCROW_ADDRESS after you deploy.
+// ───────────────────────────────────────────────────────────
+const ESCROW_ADDRESS = "0xaf233D046B9C0F629fB7EB7e3d0Ab285929b951E";
+const USDC_ADDRESS = "0x3600000000000000000000000000000000000000"; // Arc Testnet USDC
+const USDC_DECIMALS = 6;
+const MAX_NOTE_LENGTH = 500; // must match the contract's MAX_NOTE_LENGTH
+const ARC_TESTNET = {
+  chainIdHex: "0x4CEF52", // 5042002 in hex
+  chainIdDec: 5042002,
+  chainName: "Arc Testnet",
+  nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
+  rpcUrls: ["https://rpc.testnet.arc.network"],
+  blockExplorerUrls: ["https://testnet.arcscan.app"],
+};
+
+const ESCROW_ABI = [{"inputs": [], "name": "DeadlineInPast", "type": "error"}, {"inputs": [], "name": "DeadlineNotPassed", "type": "error"}, {"inputs": [], "name": "EmptyNote", "type": "error"}, {"inputs": [], "name": "NoArbiterSet", "type": "error"}, {"inputs": [], "name": "NotArbiter", "type": "error"}, {"inputs": [], "name": "NotEscrowParty", "type": "error"}, {"inputs": [], "name": "NotParticipant", "type": "error"}, {"inputs": [], "name": "NotPayee", "type": "error"}, {"inputs": [], "name": "NotPayer", "type": "error"}, {"inputs": [], "name": "NoteTooLong", "type": "error"}, {"inputs": [], "name": "TransferFailed", "type": "error"}, {"inputs": [], "name": "WrongStatus", "type": "error"}, {"inputs": [], "name": "ZeroAddress", "type": "error"}, {"inputs": [], "name": "ZeroAmount", "type": "error"}, {"anonymous": false, "inputs": [{"indexed": true, "internalType": "uint256", "name": "id", "type": "uint256"}, {"indexed": true, "internalType": "address", "name": "raisedBy", "type": "address"}], "name": "Disputed", "type": "event"}, {"anonymous": false, "inputs": [{"indexed": true, "internalType": "uint256", "name": "id", "type": "uint256"}, {"indexed": true, "internalType": "address", "name": "payer", "type": "address"}, {"indexed": true, "internalType": "address", "name": "payee", "type": "address"}, {"indexed": false, "internalType": "address", "name": "arbiter", "type": "address"}, {"indexed": false, "internalType": "address", "name": "token", "type": "address"}, {"indexed": false, "internalType": "uint256", "name": "amount", "type": "uint256"}, {"indexed": false, "internalType": "uint256", "name": "deadline", "type": "uint256"}, {"indexed": false, "internalType": "string", "name": "description", "type": "string"}], "name": "EscrowCreated", "type": "event"}, {"anonymous": false, "inputs": [{"indexed": true, "internalType": "uint256", "name": "id", "type": "uint256"}, {"indexed": true, "internalType": "address", "name": "author", "type": "address"}, {"indexed": false, "internalType": "uint256", "name": "noteIndex", "type": "uint256"}], "name": "NoteAdded", "type": "event"}, {"anonymous": false, "inputs": [{"indexed": true, "internalType": "uint256", "name": "id", "type": "uint256"}, {"indexed": true, "internalType": "address", "name": "to", "type": "address"}, {"indexed": false, "internalType": "uint256", "name": "amount", "type": "uint256"}], "name": "Refunded", "type": "event"}, {"anonymous": false, "inputs": [{"indexed": true, "internalType": "uint256", "name": "id", "type": "uint256"}, {"indexed": true, "internalType": "address", "name": "to", "type": "address"}, {"indexed": false, "internalType": "uint256", "name": "amount", "type": "uint256"}], "name": "Released", "type": "event"}, {"anonymous": false, "inputs": [{"indexed": true, "internalType": "uint256", "name": "id", "type": "uint256"}, {"indexed": true, "internalType": "address", "name": "arbiter", "type": "address"}, {"indexed": true, "internalType": "address", "name": "winner", "type": "address"}, {"indexed": false, "internalType": "uint256", "name": "amount", "type": "uint256"}], "name": "Resolved", "type": "event"}, {"inputs": [], "name": "MAX_NOTE_LENGTH", "outputs": [{"internalType": "uint256", "name": "", "type": "uint256"}], "stateMutability": "view", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}, {"internalType": "string", "name": "text", "type": "string"}], "name": "addNote", "outputs": [], "stateMutability": "nonpayable", "type": "function"}, {"inputs": [{"internalType": "address", "name": "payee", "type": "address"}, {"internalType": "address", "name": "arbiter", "type": "address"}, {"internalType": "address", "name": "token", "type": "address"}, {"internalType": "uint256", "name": "amount", "type": "uint256"}, {"internalType": "uint256", "name": "deadline", "type": "uint256"}, {"internalType": "string", "name": "description", "type": "string"}], "name": "createAndFund", "outputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "stateMutability": "nonpayable", "type": "function"}, {"inputs": [], "name": "escrowCount", "outputs": [{"internalType": "uint256", "name": "", "type": "uint256"}], "stateMutability": "view", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "", "type": "uint256"}], "name": "escrows", "outputs": [{"internalType": "address", "name": "payer", "type": "address"}, {"internalType": "address", "name": "payee", "type": "address"}, {"internalType": "address", "name": "arbiter", "type": "address"}, {"internalType": "address", "name": "token", "type": "address"}, {"internalType": "uint256", "name": "amount", "type": "uint256"}, {"internalType": "uint256", "name": "deadline", "type": "uint256"}, {"internalType": "string", "name": "description", "type": "string"}, {"internalType": "enum ArcEscrow.Status", "name": "status", "type": "uint8"}], "stateMutability": "view", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "name": "getEscrow", "outputs": [{"components": [{"internalType": "address", "name": "payer", "type": "address"}, {"internalType": "address", "name": "payee", "type": "address"}, {"internalType": "address", "name": "arbiter", "type": "address"}, {"internalType": "address", "name": "token", "type": "address"}, {"internalType": "uint256", "name": "amount", "type": "uint256"}, {"internalType": "uint256", "name": "deadline", "type": "uint256"}, {"internalType": "string", "name": "description", "type": "string"}, {"internalType": "enum ArcEscrow.Status", "name": "status", "type": "uint8"}], "internalType": "struct ArcEscrow.Escrow", "name": "", "type": "tuple"}], "stateMutability": "view", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "name": "getNotes", "outputs": [{"components": [{"internalType": "address", "name": "author", "type": "address"}, {"internalType": "uint256", "name": "timestamp", "type": "uint256"}, {"internalType": "string", "name": "text", "type": "string"}], "internalType": "struct ArcEscrow.Note[]", "name": "", "type": "tuple[]"}], "stateMutability": "view", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "name": "raiseDispute", "outputs": [], "stateMutability": "nonpayable", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "name": "reclaimAfterDeadline", "outputs": [], "stateMutability": "nonpayable", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "name": "refundByPayee", "outputs": [], "stateMutability": "nonpayable", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "name": "release", "outputs": [], "stateMutability": "nonpayable", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}, {"internalType": "address", "name": "winner", "type": "address"}], "name": "resolveDispute", "outputs": [], "stateMutability": "nonpayable", "type": "function"}];
+
+const ERC20_ABI = [
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function balanceOf(address account) view returns (uint256)",
+  "function decimals() view returns (uint8)",
+];
+
+const STATUS = ["Funded", "Released", "Refunded", "Disputed"];
+
+let provider, signer, userAddress, escrowContract, usdcContract;
+
+document.getElementById("contractAddrFooter").textContent = ESCROW_ADDRESS;
+
+function showToast(message, isError = false) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.className = "toast" + (isError ? " error" : "");
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => toast.classList.add("hidden"), 5500);
+}
+
+function shortAddr(a) {
+  return a.slice(0, 6) + "…" + a.slice(-4);
+}
+
+function friendlyError(err) {
+  const msg = (err && err.shortMessage) || (err && err.message) || String(err);
+  const known = ["NotPayer", "NotPayee", "NotArbiter", "NotParticipant", "NoArbiterSet",
+    "WrongStatus", "DeadlineNotPassed", "DeadlineInPast", "ZeroAmount", "ZeroAddress", "TransferFailed",
+    "NotEscrowParty", "EmptyNote", "NoteTooLong"];
+  for (const name of known) {
+    if (msg.includes(name)) return EXPLAIN[name];
+  }
+  if (msg.includes("user rejected") || msg.includes("ACTION_REJECTED")) return "Cancelled.";
+  if (msg.includes("insufficient")) return "Insufficient USDC balance or allowance.";
+  return msg.length > 160 ? msg.slice(0, 160) + "…" : msg;
+}
+
+const EXPLAIN = {
+  NotPayer: "Only the payer who created this escrow can do that.",
+  NotPayee: "Only the payee can do that.",
+  NotArbiter: "Only the named arbiter can resolve this dispute.",
+  NotParticipant: "Only the payer or payee can do that.",
+  NoArbiterSet: "This escrow has no arbiter, so it can't be disputed — wait for the deadline instead.",
+  WrongStatus: "This escrow is no longer in a state where that action is possible.",
+  DeadlineNotPassed: "The auto-refund date hasn't arrived yet.",
+  DeadlineInPast: "Pick a date in the future.",
+  ZeroAmount: "Amount must be greater than zero.",
+  ZeroAddress: "Check the addresses you entered.",
+  TransferFailed: "The USDC transfer failed.",
+  NotEscrowParty: "Only the payer, payee, or arbiter on this escrow can post a note.",
+  EmptyNote: "Write something before posting.",
+  NoteTooLong: `Notes are capped at ${MAX_NOTE_LENGTH} characters — try trimming it down.`,
+};
+
+async function connectWallet() {
+  if (!window.ethereum) {
+    showToast("No wallet found. Install MetaMask to continue.", true);
+    return;
+  }
+  try {
+    provider = new ethers.BrowserProvider(window.ethereum);
+    await ensureArcNetwork();
+    await provider.send("eth_requestAccounts", []);
+    signer = await provider.getSigner();
+    userAddress = await signer.getAddress();
+    escrowContract = new ethers.Contract(ESCROW_ADDRESS, ESCROW_ABI, signer);
+    usdcContract = new ethers.Contract(USDC_ADDRESS, ERC20_ABI, signer);
+
+    document.getElementById("connectGate").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    updateNetworkPill(true);
+
+    window.ethereum.on("accountsChanged", () => window.location.reload());
+    window.ethereum.on("chainChanged", () => window.location.reload());
+
+    await loadLedger();
+  } catch (err) {
+    showToast(friendlyError(err), true);
+  }
+}
+
+async function ensureArcNetwork() {
+  const currentChainId = await window.ethereum.request({ method: "eth_chainId" });
+  if (parseInt(currentChainId, 16) === ARC_TESTNET.chainIdDec) return;
+  try {
+    await window.ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: ARC_TESTNET.chainIdHex }],
+    });
+  } catch (switchErr) {
+    // Different wallets/browsers shape this error differently — some put the
+    // 4902 ("chain not added yet") code at the top level, others nest it
+    // inside .data or .cause, and some only give us the message text. Check
+    // all the places it could be rather than trusting one property path.
+    const code = switchErr?.code ?? switchErr?.data?.code ?? switchErr?.cause?.code;
+    const text = String(switchErr?.message || switchErr || "");
+    const chainNotAdded = code === 4902 || text.includes("4902") || text.includes("Unrecognized chain");
+
+    if (chainNotAdded) {
+      await window.ethereum.request({
+        method: "wallet_addEthereumChain",
+        params: [{
+          chainId: ARC_TESTNET.chainIdHex,
+          chainName: ARC_TESTNET.chainName,
+          nativeCurrency: ARC_TESTNET.nativeCurrency,
+          rpcUrls: ARC_TESTNET.rpcUrls,
+          blockExplorerUrls: ARC_TESTNET.blockExplorerUrls,
+        }],
+      });
+    } else {
+      throw switchErr;
+    }
+  }
+}
+
+function updateNetworkPill(connected) {
+  const dot = document.getElementById("networkDot");
+  const label = document.getElementById("networkLabel");
+  if (connected) {
+    dot.className = "dot ok";
+    label.textContent = "Arc Testnet · " + shortAddr(userAddress);
+  } else {
+    dot.className = "dot warn";
+    label.textContent = "Not connected";
+  }
+}
+
+document.getElementById("connectBtn").addEventListener("click", connectWallet);
+
+// ───────────────────────────────────────────────────────────
+// Create & fund
+// ───────────────────────────────────────────────────────────
+document.getElementById("createForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("createBtn");
+  const desc = document.getElementById("f-desc").value.trim();
+  const payeeRaw = document.getElementById("f-payee").value.trim();
+  const arbiterInput = document.getElementById("f-arbiter").value.trim();
+  const amountStr = document.getElementById("f-amount").value.trim();
+  const deadlineStr = document.getElementById("f-deadline").value;
+
+  let payee, arbiter;
+  try {
+    payee = ethers.getAddress(payeeRaw);
+  } catch {
+    showToast("Payee address looks invalid — double-check it was copied in full.", true);
+    return;
+  }
+  try {
+    arbiter = arbiterInput === "" ? ethers.ZeroAddress : ethers.getAddress(arbiterInput);
+  } catch {
+    showToast("Arbiter address looks invalid — double-check it was copied in full, or leave it blank.", true);
+    return;
+  }
+  if (payee.toLowerCase() === userAddress.toLowerCase()) { showToast("Payee can't be your own address.", true); return; }
+
+  let amount;
+  try {
+    amount = ethers.parseUnits(amountStr, USDC_DECIMALS);
+    if (amount <= 0n) throw new Error();
+  } catch {
+    showToast("Enter a valid USDC amount, e.g. 50.00", true);
+    return;
+  }
+
+  const deadlineMs = new Date(deadlineStr).getTime();
+  if (!deadlineMs || deadlineMs <= Date.now()) {
+    showToast("Pick an auto-refund date in the future.", true);
+    return;
+  }
+  const deadline = Math.floor(deadlineMs / 1000);
+
+  btn.disabled = true;
+  try {
+    btn.innerHTML = '<span class="spinner"></span>Checking allowance…';
+    const allowance = await usdcContract.allowance(userAddress, ESCROW_ADDRESS);
+    if (allowance < amount) {
+      btn.innerHTML = '<span class="spinner"></span>Approving USDC…';
+      const approveTx = await usdcContract.approve(ESCROW_ADDRESS, amount);
+      await approveTx.wait();
+    }
+
+    btn.innerHTML = '<span class="spinner"></span>Creating escrow…';
+    const tx = await escrowContract.createAndFund(payee, arbiter, USDC_ADDRESS, amount, deadline, desc || "Untitled payment");
+    await tx.wait();
+
+    showToast("Escrow created and funded.");
+    document.getElementById("createForm").reset();
+    await loadLedger();
+  } catch (err) {
+    showToast(friendlyError(err), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Create & fund escrow";
+  }
+});
+
+// ───────────────────────────────────────────────────────────
+// Ledger rendering
+// ───────────────────────────────────────────────────────────
+async function loadLedger() {
+  const ledgerEl = document.getElementById("ledger");
+  ledgerEl.innerHTML = '<div class="ledger-empty">Loading…</div>';
+
+  let count;
+  try {
+    count = await escrowContract.escrowCount();
+  } catch (err) {
+    ledgerEl.innerHTML = '<div class="ledger-empty">Couldn\'t reach the contract. Check the address is set correctly.</div>';
+    return;
+  }
+
+  const entries = [];
+  for (let i = 0; i < Number(count); i++) {
+    const e = await escrowContract.getEscrow(i);
+    const isPayer = e.payer.toLowerCase() === userAddress.toLowerCase();
+    const isPayee = e.payee.toLowerCase() === userAddress.toLowerCase();
+    const isArbiter = e.arbiter !== ethers.ZeroAddress && e.arbiter.toLowerCase() === userAddress.toLowerCase();
+    if (isPayer || isPayee || isArbiter) {
+      // Note: `e` is an ethers.js Result (array-like + named fields). Spreading
+      // it with `...e` pulls the numeric indices, not the named properties —
+      // so we pull each field out explicitly instead of spreading.
+      entries.push({
+        id: i,
+        payer: e.payer,
+        payee: e.payee,
+        arbiter: e.arbiter,
+        token: e.token,
+        amount: e.amount,
+        deadline: e.deadline,
+        description: e.description,
+        status: e.status,
+        isPayer, isPayee, isArbiter,
+      });
+    }
+  }
+
+  if (entries.length === 0) {
+    ledgerEl.innerHTML = '<div class="ledger-empty">No escrows yet. Create one above.</div>';
+    return;
+  }
+
+  entries.sort((a, b) => b.id - a.id);
+  ledgerEl.innerHTML = "";
+  for (const entry of entries) {
+    ledgerEl.appendChild(renderEntry(entry));
+  }
+}
+
+function renderEntry(e) {
+  const div = document.createElement("div");
+  div.className = "entry";
+
+  const statusName = STATUS[Number(e.status)];
+  const stampClass = statusName.toLowerCase();
+  const amountStr = ethers.formatUnits(e.amount, USDC_DECIMALS);
+  const deadlineDate = new Date(Number(e.deadline) * 1000);
+  const deadlinePassed = Date.now() >= deadlineDate.getTime();
+
+  let roleTags = "";
+  if (e.isPayer) roleTags += '<span class="role-tag">YOU PAY</span>';
+  if (e.isPayee) roleTags += '<span class="role-tag">YOU RECEIVE</span>';
+  if (e.isArbiter) roleTags += '<span class="role-tag">YOU ARBITRATE</span>';
+
+  div.innerHTML = `
+    <div class="entry-top">
+      <div>
+        <div class="entry-id">#${e.id} ${roleTags}</div>
+        <div class="entry-desc">${escapeHtml(e.description)}</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="entry-amount">${amountStr} USDC</div>
+        <span class="stamp ${stampClass}">${statusName}</span>
+      </div>
+    </div>
+    <div class="entry-meta">
+      <div><span class="addr">${shortAddr(e.payer)}</span> → <span class="addr">${shortAddr(e.payee)}</span></div>
+      <div>${e.arbiter === ethers.ZeroAddress ? "No arbiter" : "Arbiter: " + shortAddr(e.arbiter)}</div>
+      <div>${deadlinePassed ? "Auto-refund date passed: " : "Auto-refunds to payer on "}${deadlineDate.toLocaleString()}</div>
+    </div>
+    <div class="entry-actions"></div>
+    <div class="notes-section"></div>
+  `;
+
+  const actions = div.querySelector(".entry-actions");
+  const status = Number(e.status);
+
+  if (status === 0) { // Funded
+    if (e.isPayer) {
+      addAction(actions, "Release to payee", "primary", () => callEscrow("release", e.id));
+    }
+    if (e.isPayee) {
+      addAction(actions, "Return funds to payer", "ghost", () => callEscrow("refundByPayee", e.id));
+    }
+    if ((e.isPayer || e.isPayee) && e.arbiter !== ethers.ZeroAddress) {
+      addAction(actions, "Raise dispute", "ghost", () => callEscrow("raiseDispute", e.id));
+    }
+    if (e.isPayer && deadlinePassed) {
+      addAction(actions, "Reclaim (deadline passed)", "danger", () => callEscrow("reclaimAfterDeadline", e.id));
+    }
+  } else if (status === 3) { // Disputed
+    if (e.isArbiter) {
+      addAction(actions, "Resolve for payee", "primary", () => callEscrow("resolveDispute", e.id, e.payee));
+      addAction(actions, "Resolve for payer", "ghost", () => callEscrow("resolveDispute", e.id, e.payer));
+    }
+    if (e.isPayer && deadlinePassed) {
+      addAction(actions, "Reclaim (deadline passed)", "danger", () => callEscrow("reclaimAfterDeadline", e.id));
+    }
+    if (!e.isArbiter && !(e.isPayer && deadlinePassed)) {
+      actions.innerHTML = '<span style="font-size:0.8rem; color:var(--ink-soft);">Waiting on the arbiter to resolve this.</span>';
+    }
+  } else {
+    actions.innerHTML = `<span style="font-size:0.8rem; color:var(--grey);">Closed — ${statusName.toLowerCase()}.</span>`;
+  }
+
+  renderNoteThread(div.querySelector(".notes-section"), e);
+
+  return div;
+}
+
+function addAction(container, label, cls, handler) {
+  const btn = document.createElement("button");
+  btn.className = cls + " small";
+  btn.textContent = label;
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const original = btn.textContent;
+    btn.innerHTML = '<span class="spinner"></span>Confirming…';
+    try {
+      await handler();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  });
+  container.appendChild(btn);
+}
+
+// ───────────────────────────────────────────────────────────
+// On-chain notes — a permanent, public thread per escrow.
+// Collapsed by default; notes are fetched lazily on first expand
+// so we don't pay an RPC round-trip for every escrow on every load.
+// ───────────────────────────────────────────────────────────
+function renderNoteThread(container, e) {
+  const isParty = e.isPayer || e.isPayee || e.isArbiter;
+
+  container.innerHTML = `
+    <button class="notes-toggle" type="button" aria-expanded="false">
+      <span class="notes-toggle-label">Notes</span>
+      <span class="notes-toggle-arrow">▾</span>
+    </button>
+    <div class="notes-body" hidden></div>
+  `;
+
+  const toggle = container.querySelector(".notes-toggle");
+  const body = container.querySelector(".notes-body");
+  let loaded = false;
+
+  toggle.addEventListener("click", async () => {
+    const expanded = toggle.getAttribute("aria-expanded") === "true";
+    if (expanded) {
+      body.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.querySelector(".notes-toggle-arrow").textContent = "▾";
+      return;
+    }
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.querySelector(".notes-toggle-arrow").textContent = "▴";
+    body.hidden = false;
+    if (!loaded) {
+      loaded = true;
+      await loadNoteThread(body, e, isParty);
+    }
+  });
+}
+
+async function loadNoteThread(body, e, isParty) {
+  body.innerHTML = '<div class="notes-loading">Loading notes…</div>';
+  let notes;
+  try {
+    notes = await escrowContract.getNotes(e.id);
+  } catch (err) {
+    body.innerHTML = '<div class="notes-loading">Couldn\'t load notes.</div>';
+    return;
+  }
+
+  const listHtml = notes.length === 0
+    ? '<div class="notes-empty">No notes yet.</div>'
+    : notes.map(n => `
+        <div class="note">
+          <div class="note-meta"><span class="addr">${shortAddr(n.author)}</span> · ${new Date(Number(n.timestamp) * 1000).toLocaleString()}</div>
+          <div class="note-text">${escapeHtml(n.text)}</div>
+        </div>
+      `).join("");
+
+  const composerHtml = isParty ? `
+    <div class="notes-composer">
+      <textarea class="notes-input" maxlength="${MAX_NOTE_LENGTH}" placeholder="Share an update, proof of work, or dispute context…"></textarea>
+      <div class="notes-composer-row">
+        <span class="notes-warning">Permanent and public on-chain once posted — no edit, no delete.</span>
+        <button class="primary small notes-post-btn" type="button">Post note</button>
+      </div>
+    </div>
+  ` : '<div class="notes-readonly">Only the payer, payee, or arbiter on this escrow can post here.</div>';
+
+  body.innerHTML = `<div class="notes-list">${listHtml}</div>${composerHtml}`;
+
+  if (isParty) {
+    const postBtn = body.querySelector(".notes-post-btn");
+    const textarea = body.querySelector(".notes-input");
+    postBtn.addEventListener("click", async () => {
+      const text = textarea.value.trim();
+      if (!text) { showToast("Write something before posting.", true); return; }
+
+      postBtn.disabled = true;
+      const original = postBtn.textContent;
+      postBtn.innerHTML = '<span class="spinner"></span>Posting…';
+      try {
+        const tx = await escrowContract.addNote(e.id, text);
+        showToast("Note sent — waiting for confirmation…");
+        await tx.wait();
+        showToast("Note posted.");
+        await loadNoteThread(body, e, isParty);
+      } catch (err) {
+        showToast(friendlyError(err), true);
+      } finally {
+        postBtn.disabled = false;
+        postBtn.textContent = original;
+      }
+    });
+  }
+}
+
+async function callEscrow(method, ...args) {
+  try {
+    const tx = await escrowContract[method](...args);
+    showToast("Transaction sent — waiting for confirmation…");
+    await tx.wait();
+    showToast("Done.");
+    await loadLedger();
+  } catch (err) {
+    showToast(friendlyError(err), true);
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+</script>
+</body>
+</html>
