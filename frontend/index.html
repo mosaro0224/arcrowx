@@ -572,7 +572,7 @@
 <script>
 // ─── Config ──────────────────────────────────────────────────────────────────
 const ESCROW_ADDRESS = "0x461935502c76CfFF3d501e408b5e477eFb3dEEFf";
-const BACKEND_URL    = "http://13.61.12.226:3001";
+const BACKEND_URL    = "/api"; // proxied through Vercel to EC2 — avoids HTTPS/HTTP mixed content block
 const USDC_ADDRESS   = "0x3600000000000000000000000000000000000000";
 const USDC_DECIMALS  = 6;
 const MAX_NOTE_LENGTH = 500;
@@ -633,6 +633,39 @@ let provider, signer, userAddress, escrowContract, usdcContract;
 let fundingMode = "direct";
 
 document.getElementById("contractAddrFooter").textContent = ESCROW_ADDRESS;
+
+// ─── Transaction confirmation helper ─────────────────────────────────────────
+// Arc Testnet's RPC rate-limits MetaMask's polling, causing -32005 errors when
+// waiting for receipts. We poll Arc's RPC directly instead, which avoids
+// routing through MetaMask's polling loop entirely.
+async function waitWithRetry(txHash, maxAttempts = 60, intervalMs = 2000) {
+  const arcRpc = ARC_TESTNET.rpcUrls[0];
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const res = await fetch(arcRpc, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0", method: "eth_getTransactionReceipt",
+          params: [txHash], id: 1,
+        }),
+      });
+      const data = await res.json();
+      if (data.result && data.result.blockNumber) {
+        // Transaction confirmed — check if it reverted
+        if (data.result.status === "0x0") {
+          throw new Error("Transaction reverted on-chain.");
+        }
+        return data.result;
+      }
+    } catch (err) {
+      if (err.message.includes("reverted")) throw err;
+      // Network error — just retry
+    }
+    await new Promise(r => setTimeout(r, intervalMs));
+  }
+  throw new Error("Transaction confirmation timed out after 2 minutes.");
+}
 
 // ─── Theme toggle ─────────────────────────────────────────────────────────────
 const html = document.documentElement;
@@ -780,10 +813,13 @@ document.getElementById("createForm").addEventListener("submit", async (e) => {
     const allowance = await usdcContract.allowance(userAddress, ESCROW_ADDRESS);
     if (allowance < amount) {
       btn.innerHTML = '<span class="spinner"></span>Approving USDC…';
-      await (await usdcContract.approve(ESCROW_ADDRESS, amount)).wait();
+      const approveTx = await usdcContract.approve(ESCROW_ADDRESS, amount);
+      await waitWithRetry(approveTx.hash);
     }
     btn.innerHTML = '<span class="spinner"></span>Creating escrow…';
-    await (await escrowContract.createAndFund(payee, arbiter, USDC_ADDRESS, amount, deadline, desc)).wait();
+    const createTx = await escrowContract.createAndFund(payee, arbiter, USDC_ADDRESS, amount, deadline, desc);
+    showToast("Transaction sent — confirming on Arc…");
+    await waitWithRetry(createTx.hash);
     showToast("Escrow created and funded.");
     document.getElementById("createForm").reset();
     await loadLedger();
@@ -859,7 +895,9 @@ document.getElementById("gatewayBtn").addEventListener("click", async () => {
     showToast("Submitting to Gateway Minter on Arc…");
     const minterAbi = ["function receiveMessage(bytes calldata message, bytes calldata attestation) external"];
     const minterContract = new ethers.Contract(GATEWAY_MINTER_ADDRESS, minterAbi, arcSigner);
-    await (await minterContract.receiveMessage(attestation.message, attestation.signature)).wait();
+    const mintTx = await minterContract.receiveMessage(attestation.message, attestation.signature);
+    showToast("Transaction sent — confirming on Arc…");
+    await waitWithRetry(mintTx.hash);
     showToast("Escrow created via Circle Gateway!");
     stepPanel.style.display = "none";
     document.getElementById("createForm").reset();
@@ -1022,7 +1060,9 @@ async function loadNoteThread(body, e, isParty) {
       const original = postBtn.textContent;
       postBtn.innerHTML = '<span class="spinner"></span>Posting…';
       try {
-        await (await escrowContract.addNote(e.id, text)).wait();
+        const noteTx = await escrowContract.addNote(e.id, text);
+        showToast("Note sent — confirming on Arc…");
+        await waitWithRetry(noteTx.hash);
         showToast("Note posted.");
         await loadNoteThread(body, e, isParty);
       } catch (err) { showToast(friendlyError(err), true); }
@@ -1034,8 +1074,8 @@ async function loadNoteThread(body, e, isParty) {
 async function callEscrow(method, ...args) {
   try {
     const tx = await escrowContract[method](...args);
-    showToast("Transaction sent — waiting for confirmation…");
-    await tx.wait();
+    showToast("Transaction sent — confirming on Arc…");
+    await waitWithRetry(tx.hash);
     showToast("Done.");
     await loadLedger();
   } catch (err) { showToast(friendlyError(err), true); }
