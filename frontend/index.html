@@ -412,6 +412,7 @@
   button.ghost .spinner, button.danger .spinner { border-color: rgba(255,255,255,0.3); border-top-color: #fff; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4c-2 0-4 1-5 3-1 1-1 3-1 4 0 1 0 2-1 2-1 1-2 2-3 3-1 1-1 2-1 3 0 1 1 2 2 2 1 0 2-1 3-1 1 0 2 0 3 1 1 1 2 2 2 4 0 2-1 3-2 4-1 1-2 2-2 3 0 1 1 1 2 1 1 0 2-1 3-1 1 0 2 1 3 2 1 1 1 2 2 2 1 0 2-1 2-2 0-1-1-2-1-3 0-1 1-2 2-3 1-1 2-2 2-3 0-1-1-2-2-2-1 0-2 1-3 1-1 0-2-1-3-2-1-1-1-2-1-3 0-2 1-3 2-4 1-1 2-2 2-3 0-1-1-1-2-1z' fill='%2300BFFF'/%3E%3C/svg%3E">
 </head>
 <body>
 <div class="wrap">
@@ -457,10 +458,11 @@
         <span class="dot" id="networkDot"></span>
         <span id="networkLabel">Not connected</span>
       </div>
+      <button id="disconnectBtn" class="ghost small" style="display:none;" type="button">Disconnect</button>
     </div>
   </header>
 
-  <p class="lede">Lock USDC for someone, on the condition you agree it's earned. Fund from Arc directly, or from any supported chain via Circle Gateway.</p>
+  <p class="lede">Lock USDC for someone, on the condition you agree it's earned. Release it yourself, let it auto-refund if you go quiet past a deadline, or hand the decision to someone you both trust.</p>
 
   <div id="connectGate" class="connect-banner">
     <p>Connect a wallet to create or manage an escrow. MetaMask on Arc Testnet.</p>
@@ -510,26 +512,26 @@
         </div>
 
         <div id="gatewayFundSection" style="display:none;">
-          <div class="field">
-            <label for="f-sourceChain">Fund from</label>
-            <select id="f-sourceChain">
-              <option value="ethereum">Ethereum Sepolia</option>
-              <option value="base" selected>Base Sepolia</option>
-              <option value="avalanche">Avalanche Fuji</option>
-            </select>
-            <div class="hint">USDC is burned on this chain and minted on Arc via Circle Gateway.</div>
-          </div>
-
-          <div class="gateway-panel" id="gatewayStepPanel" style="display:none;">
-            <div class="gateway-label">Cross-chain funding in progress</div>
-            <div class="gateway-steps">
-              <div class="gateway-step" id="gstep1"><div class="step-num">1</div><div>Sign burn intent with MetaMask on the source chain</div></div>
-              <div class="gateway-step" id="gstep2"><div class="step-num">2</div><div>Circle Gateway issues attestation (usually under 1 second)</div></div>
-              <div class="gateway-step" id="gstep3"><div class="step-num">3</div><div>Gateway Minter mints USDC on Arc and creates escrow</div></div>
+          <div style="text-align:center; padding: 32px 20px; border: 1px dashed var(--border); border-radius: 8px; margin-top: 8px;">
+            <div style="font-size:1.5rem; margin-bottom:10px;">🔗</div>
+            <div style="font-weight:700; font-size:0.95rem; color:var(--ink); margin-bottom:6px;">Cross-chain funding</div>
+            <div style="font-size:0.82rem; color:var(--ink-muted); max-width:36ch; margin:0 auto 12px;">
+              Fund escrows from Ethereum, Base, Avalanche and more via Circle Gateway.
             </div>
+            <span style="
+              display:inline-block;
+              font-family:'JetBrains Mono',monospace;
+              font-size:0.68rem;
+              font-weight:700;
+              letter-spacing:0.12em;
+              text-transform:uppercase;
+              padding:5px 14px;
+              border-radius:100px;
+              border:1px solid var(--gold);
+              color:var(--gold);
+              background:rgba(255,184,0,0.08);
+            ">Coming Soon</span>
           </div>
-
-          <button type="button" class="primary" id="gatewayBtn" style="width:100%; margin-top:8px;">Fund via Circle Gateway</button>
         </div>
       </form>
     </section>
@@ -571,24 +573,16 @@
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
 <script>
 // ─── Config ──────────────────────────────────────────────────────────────────
-const ESCROW_ADDRESS = "0x461935502c76CfFF3d501e408b5e477eFb3dEEFf";
-const BACKEND_URL    = "/api"; // proxied through Vercel to EC2 — avoids HTTPS/HTTP mixed content block
-const USDC_ADDRESS   = "0x3600000000000000000000000000000000000000";
-const USDC_DECIMALS  = 6;
+const ESCROW_ADDRESS  = "0xaf233D046B9C0F629fB7EB7e3d0Ab285929b951E";
+const USDC_ADDRESS    = "0x3600000000000000000000000000000000000000";
+const USDC_DECIMALS   = 6;
 const MAX_NOTE_LENGTH = 500;
-const GATEWAY_MINTER_ADDRESS = "0x0022222ABE238Cc2C7Bb1f21003F0a260052475B";
 
 const ARC_TESTNET = {
   chainIdHex: "0x4CEF52", chainIdDec: 5042002, chainName: "Arc Testnet",
   nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
   rpcUrls: ["https://rpc.testnet.arc.network"],
   blockExplorerUrls: ["https://testnet.arcscan.app"],
-};
-
-const SOURCE_CHAINS = {
-  ethereum: { name: "Ethereum Sepolia", chainId: 11155111, chainIdHex: "0xaa36a7", color: "#627EEA" },
-  base:     { name: "Base Sepolia",     chainId: 84532,    chainIdHex: "0x14a34",  color: "#0052FF" },
-  avalanche:{ name: "Avalanche Fuji",   chainId: 43113,    chainIdHex: "0xa869",   color: "#E84142" },
 };
 
 const ESCROW_ABI = [
@@ -601,20 +595,18 @@ const ESCROW_ABI = [
   {"inputs":[],"name":"WrongStatus","type":"error"},{"inputs":[],"name":"ZeroAddress","type":"error"},
   {"inputs":[],"name":"ZeroAmount","type":"error"},
   {"anonymous":false,"inputs":[{"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},{"indexed":true,"internalType":"address","name":"raisedBy","type":"address"}],"name":"Disputed","type":"event"},
-  {"anonymous":false,"inputs":[{"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},{"indexed":true,"internalType":"address","name":"payer","type":"address"},{"indexed":true,"internalType":"address","name":"payee","type":"address"},{"indexed":false,"internalType":"address","name":"arbiter","type":"address"},{"indexed":false,"internalType":"uint256","name":"amount","type":"uint256"},{"indexed":false,"internalType":"uint256","name":"deadline","type":"uint256"},{"indexed":false,"internalType":"string","name":"description","type":"string"},{"indexed":false,"internalType":"uint8","name":"fundingPath","type":"uint8"},{"indexed":false,"internalType":"uint32","name":"sourceDomain","type":"uint32"}],"name":"EscrowCreated","type":"event"},
+  {"anonymous":false,"inputs":[{"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},{"indexed":true,"internalType":"address","name":"payer","type":"address"},{"indexed":true,"internalType":"address","name":"payee","type":"address"},{"indexed":false,"internalType":"address","name":"arbiter","type":"address"},{"indexed":false,"internalType":"uint256","name":"amount","type":"uint256"},{"indexed":false,"internalType":"uint256","name":"deadline","type":"uint256"},{"indexed":false,"internalType":"string","name":"description","type":"string"}],"name":"EscrowCreated","type":"event"},
   {"anonymous":false,"inputs":[{"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},{"indexed":true,"internalType":"address","name":"author","type":"address"},{"indexed":false,"internalType":"uint256","name":"noteIndex","type":"uint256"}],"name":"NoteAdded","type":"event"},
   {"anonymous":false,"inputs":[{"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},{"indexed":true,"internalType":"address","name":"to","type":"address"},{"indexed":false,"internalType":"uint256","name":"amount","type":"uint256"}],"name":"Refunded","type":"event"},
   {"anonymous":false,"inputs":[{"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},{"indexed":true,"internalType":"address","name":"to","type":"address"},{"indexed":false,"internalType":"uint256","name":"amount","type":"uint256"}],"name":"Released","type":"event"},
   {"anonymous":false,"inputs":[{"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},{"indexed":true,"internalType":"address","name":"arbiter","type":"address"},{"indexed":true,"internalType":"address","name":"winner","type":"address"},{"indexed":false,"internalType":"uint256","name":"amount","type":"uint256"}],"name":"Resolved","type":"event"},
   {"inputs":[],"name":"ARC_USDC","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},
-  {"inputs":[],"name":"GATEWAY_MINTER","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},
   {"inputs":[],"name":"MAX_NOTE_LENGTH","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
   {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"},{"internalType":"string","name":"text","type":"string"}],"name":"addNote","outputs":[],"stateMutability":"nonpayable","type":"function"},
   {"inputs":[{"internalType":"address","name":"payee","type":"address"},{"internalType":"address","name":"arbiter","type":"address"},{"internalType":"address","name":"token","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"},{"internalType":"uint256","name":"deadline","type":"uint256"},{"internalType":"string","name":"description","type":"string"}],"name":"createAndFund","outputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"stateMutability":"nonpayable","type":"function"},
-  {"inputs":[{"internalType":"address","name":"payer","type":"address"},{"internalType":"address","name":"payee","type":"address"},{"internalType":"address","name":"arbiter","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"},{"internalType":"uint256","name":"deadline","type":"uint256"},{"internalType":"string","name":"description","type":"string"},{"internalType":"uint32","name":"sourceDomain","type":"uint32"}],"name":"createFromGateway","outputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"stateMutability":"nonpayable","type":"function"},
   {"inputs":[],"name":"escrowCount","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
-  {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"name":"getEscrow","outputs":[{"components":[{"internalType":"address","name":"payer","type":"address"},{"internalType":"address","name":"payee","type":"address"},{"internalType":"address","name":"arbiter","type":"address"},{"internalType":"address","name":"token","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"},{"internalType":"uint256","name":"deadline","type":"uint256"},{"internalType":"string","name":"description","type":"string"},{"internalType":"uint8","name":"status","type":"uint8"},{"internalType":"uint8","name":"fundingPath","type":"uint8"},{"internalType":"uint32","name":"sourceDomain","type":"uint32"}],"internalType":"struct ArcrowXV2.Escrow","name":"","type":"tuple"}],"stateMutability":"view","type":"function"},
-  {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"name":"getNotes","outputs":[{"components":[{"internalType":"address","name":"author","type":"address"},{"internalType":"uint256","name":"timestamp","type":"uint256"},{"internalType":"string","name":"text","type":"string"}],"internalType":"struct ArcrowXV2.Note[]","name":"","type":"tuple[]"}],"stateMutability":"view","type":"function"},
+  {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"name":"getEscrow","outputs":[{"components":[{"internalType":"address","name":"payer","type":"address"},{"internalType":"address","name":"payee","type":"address"},{"internalType":"address","name":"arbiter","type":"address"},{"internalType":"address","name":"token","type":"address"},{"internalType":"uint256","name":"amount","type":"uint256"},{"internalType":"uint256","name":"deadline","type":"uint256"},{"internalType":"string","name":"description","type":"string"},{"internalType":"uint8","name":"status","type":"uint8"}],"internalType":"struct ArcrowX.Escrow","name":"","type":"tuple"}],"stateMutability":"view","type":"function"},
+  {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"name":"getNotes","outputs":[{"components":[{"internalType":"address","name":"author","type":"address"},{"internalType":"uint256","name":"timestamp","type":"uint256"},{"internalType":"string","name":"text","type":"string"}],"internalType":"struct ArcrowX.Note[]","name":"","type":"tuple[]"}],"stateMutability":"view","type":"function"},
   {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"name":"raiseDispute","outputs":[],"stateMutability":"nonpayable","type":"function"},
   {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"name":"reclaimAfterDeadline","outputs":[],"stateMutability":"nonpayable","type":"function"},
   {"inputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"name":"refundByPayee","outputs":[],"stateMutability":"nonpayable","type":"function"},
@@ -719,6 +711,75 @@ const EXPLAIN = {
   OnlyGatewayMinter: "This function can only be called by Circle's Gateway Minter.",
 };
 
+// ─── Direct RPC read helper ──────────────────────────────────────────────────
+// We use direct fetch() to Arc's RPC instead of ethers.JsonRpcProvider.
+// MetaMask's provider pipeline rate-limits eth_call; direct fetch does not.
+const ARC_RPC = ARC_TESTNET.rpcUrls[0];
+
+async function rpcCall(method, params) {
+  const res = await fetch(ARC_RPC, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", method, params, id: Date.now() }),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+  return data.result;
+}
+
+// ABI encode/decode helpers for direct eth_call
+const ESCROW_ABI_MAP = {};
+for (const item of ESCROW_ABI) {
+  if (item.type === "function") ESCROW_ABI_MAP[item.name] = item;
+}
+
+function encodeCall(fnName, args) {
+  const iface = new ethers.Interface(ESCROW_ABI);
+  return iface.encodeFunctionData(fnName, args);
+}
+
+function decodeResult(fnName, data) {
+  const iface = new ethers.Interface(ESCROW_ABI);
+  const result = iface.decodeFunctionResult(fnName, data);
+  return result[0]; // struct/tuple returns as first element
+}
+
+async function directCall(fnName, args) {
+  const data = encodeCall(fnName, args);
+  const raw = await rpcCall("eth_call", [{ to: ESCROW_ADDRESS, data }, "latest"]);
+  return decodeResult(fnName, raw);
+}
+
+// retry helper with exponential backoff
+async function retryRead(fn, retries = 3) {
+  let err;
+  let delay = 300;
+  while (retries--) {
+    try { return await fn(); } catch (e) { err = e; await new Promise(r => setTimeout(r, delay)); delay *= 2; }
+  }
+  throw err;
+}
+
+// ─── Local cache helpers ─────────────────────────────────────────────────────
+const CACHE_KEY = "crowx_escrows_v1";
+function getCachedEscrows() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "[]"); }
+  catch { return []; }
+}
+function setCachedEscrows(entries) {
+  localStorage.setItem(CACHE_KEY, JSON.stringify(entries));
+}
+function addCachedEscrow(entry) {
+  const all = getCachedEscrows();
+  all.unshift(entry);
+  setCachedEscrows(all);
+}
+function updateCachedEscrow(id, updates) {
+  const all = getCachedEscrows();
+  const idx = all.findIndex(e => e.id === id);
+  if (idx !== -1) { all[idx] = { ...all[idx], ...updates }; setCachedEscrows(all); }
+}
+
 // ─── Mode toggle ──────────────────────────────────────────────────────────────
 document.getElementById("modeDirectBtn").addEventListener("click", () => {
   fundingMode = "direct";
@@ -737,34 +798,50 @@ document.getElementById("modeGatewayBtn").addEventListener("click", () => {
 
 // ─── Wallet ───────────────────────────────────────────────────────────────────
 async function connectWallet() {
-  if (!window.ethereum) { showToast("No wallet found. Install MetaMask to continue.", true); return; }
+  const eth = window.ethereum || (window.web3 && window.web3.currentProvider);
+  if (!eth) { showToast("No wallet found. Install MetaMask to continue.", true); return; }
   try {
-    provider = new ethers.BrowserProvider(window.ethereum);
-    await ensureArcNetwork();
+    provider = new ethers.BrowserProvider(eth);
+    await ensureArcNetwork(eth);
     await provider.send("eth_requestAccounts", []);
     signer = await provider.getSigner();
     userAddress = await signer.getAddress();
     escrowContract = new ethers.Contract(ESCROW_ADDRESS, ESCROW_ABI, signer);
     usdcContract = new ethers.Contract(USDC_ADDRESS, ERC20_ABI, signer);
-    document.getElementById("connectGate").style.display = "none";
-    document.getElementById("app").style.display = "block";
+    document.getElementById("connectGate").style.display="none";
+    document.getElementById("app").style.display="block";
+    document.getElementById("disconnectBtn").style.display="inline-block";
     updateNetworkPill(true);
-    window.ethereum.on("accountsChanged", () => window.location.reload());
-    window.ethereum.on("chainChanged", () => window.location.reload());
+    eth.on?.("accountsChanged",(a)=>{if(a.length===0||a[0].toLowerCase()!=userAddress.toLowerCase())disconnectWallet();});
+    eth.on?.("chainChanged",(c)=>{if(parseInt(c,16)!==ARC_TESTNET.chainIdDec)setTimeout(()=>location.reload(),500);});
     await loadLedger();
-  } catch (err) { showToast(friendlyError(err), true); }
+  } catch(err){showToast(friendlyError(err),true);}
 }
 
-async function ensureArcNetwork() {
-  const currentChainId = await window.ethereum.request({ method: "eth_chainId" });
+function disconnectWallet() {
+  provider = null;
+  signer = null;
+  userAddress = null;
+  escrowContract = null;
+  usdcContract = null;
+  document.getElementById("connectGate").style.display="block";
+  document.getElementById("app").style.display="none";
+  document.getElementById("disconnectBtn").style.display="none";
+  document.getElementById("ledger").innerHTML = '<div class="ledger-empty">No escrows yet.</div>';
+  updateNetworkPill(false);
+  showToast("Wallet disconnected.");
+}
+
+async function ensureArcNetwork(eth = window.ethereum) {
+  const currentChainId = await eth.request({ method: "eth_chainId" });
   if (parseInt(currentChainId, 16) === ARC_TESTNET.chainIdDec) return;
   try {
-    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: ARC_TESTNET.chainIdHex }] });
+    await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: ARC_TESTNET.chainIdHex }] });
   } catch (switchErr) {
     const code = switchErr?.code ?? switchErr?.data?.code ?? switchErr?.cause?.code;
     const text = String(switchErr?.message || switchErr || "");
     if (code === 4902 || text.includes("4902") || text.includes("Unrecognized chain")) {
-      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: ARC_TESTNET.chainIdHex, chainName: ARC_TESTNET.chainName, nativeCurrency: ARC_TESTNET.nativeCurrency, rpcUrls: ARC_TESTNET.rpcUrls, blockExplorerUrls: ARC_TESTNET.blockExplorerUrls }] });
+      await eth.request({ method: "wallet_addEthereumChain", params: [{ chainId: ARC_TESTNET.chainIdHex, chainName: ARC_TESTNET.chainName, nativeCurrency: ARC_TESTNET.nativeCurrency, rpcUrls: ARC_TESTNET.rpcUrls, blockExplorerUrls: ARC_TESTNET.blockExplorerUrls }] });
     } else { throw switchErr; }
   }
 }
@@ -777,6 +854,7 @@ function updateNetworkPill(connected) {
 }
 
 document.getElementById("connectBtn").addEventListener("click", connectWallet);
+document.getElementById("disconnectBtn").addEventListener("click", disconnectWallet);
 
 // ─── Form helpers ─────────────────────────────────────────────────────────────
 function getFormValues() {
@@ -822,122 +900,96 @@ document.getElementById("createForm").addEventListener("submit", async (e) => {
     await waitWithRetry(createTx.hash);
     showToast("Escrow created and funded.");
     document.getElementById("createForm").reset();
+    // Optimistically cache so it appears instantly
+    addCachedEscrow({
+      id: -1, // placeholder, will sync to real ID
+      payer: userAddress,
+      payee: payee,
+      arbiter: arbiter,
+      token: USDC_ADDRESS,
+      amount: String(amount),
+      deadline: deadline,
+      description: desc,
+      status: 0,
+      isPayer: true,
+      isPayee: false,
+      isArbiter: false
+    });
     await loadLedger();
   } catch (err) { showToast(friendlyError(err), true); }
   finally { btn.disabled = false; btn.textContent = "Create & fund escrow"; }
 });
 
-// ─── Gateway funding ──────────────────────────────────────────────────────────
-document.getElementById("gatewayBtn").addEventListener("click", async () => {
-  const values = getFormValues();
-  if (!values) return;
-  const { desc, payee, arbiter, amount, deadline } = values;
-  const sourceChain = document.getElementById("f-sourceChain").value;
-  const sourceConfig = SOURCE_CHAINS[sourceChain];
-  const btn = document.getElementById("gatewayBtn");
-  const stepPanel = document.getElementById("gatewayStepPanel");
-  btn.disabled = true;
-  stepPanel.style.display = "block";
-
-  function setStep(n) {
-    for (let i = 1; i <= 3; i++) {
-      const el = document.getElementById(`gstep${i}`);
-      el.classList.remove("done", "active");
-      if (i < n) el.classList.add("done");
-      else if (i === n) el.classList.add("active");
-    }
-  }
-
-  try {
-    setStep(1);
-    btn.innerHTML = '<span class="spinner"></span>Switching to source chain…';
-    try {
-      await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: sourceConfig.chainIdHex }] });
-    } catch (switchErr) {
-      const code = switchErr?.code ?? switchErr?.data?.code;
-      const text = String(switchErr?.message || "");
-      if (code === 4902 || text.includes("4902") || text.includes("Unrecognized chain")) {
-        await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{ chainId: sourceConfig.chainIdHex, chainName: sourceConfig.name, rpcUrls: [getSourceRpc(sourceChain)], nativeCurrency: getSourceNativeCurrency(sourceChain) }] });
-      } else { throw switchErr; }
-    }
-
-    btn.innerHTML = '<span class="spinner"></span>Requesting burn intent…';
-    const intentRes = await fetch(`${BACKEND_URL}/gateway/burn-intent`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sourceChain, amount: amount.toString(), payerAddress: userAddress, payeeAddress: payee, arbiterAddress: arbiter === ethers.ZeroAddress ? null : arbiter, deadline, description: desc }),
-    });
-    if (!intentRes.ok) { const err = await intentRes.json(); throw new Error(err.error || "Backend error"); }
-    const { burnIntent, eip712Domain } = await intentRes.json();
-
-    btn.innerHTML = '<span class="spinner"></span>Waiting for signature…';
-    showToast("Sign the burn intent in MetaMask.");
-    const sourceProvider = new ethers.BrowserProvider(window.ethereum);
-    const sourceSigner = await sourceProvider.getSigner();
-    const types = { BurnIntent: [{ name: "sourceDomain", type: "uint32" }, { name: "destinationDomain", type: "uint32" }, { name: "burnToken", type: "address" }, { name: "amount", type: "uint256" }, { name: "recipient", type: "address" }, { name: "memo", type: "bytes" }] };
-    const signature = await sourceSigner.signTypedData(eip712Domain, types, burnIntent);
-
-    setStep(2);
-    btn.innerHTML = '<span class="spinner"></span>Getting attestation…';
-    showToast("Circle Gateway processing — usually under 1 second…");
-    const submitRes = await fetch(`${BACKEND_URL}/gateway/submit-intent`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ burnIntent, signature, sourceDomain: burnIntent.sourceDomain }),
-    });
-    if (!submitRes.ok) { const err = await submitRes.json(); throw new Error(err.error || "Backend error"); }
-    const { attestation } = await submitRes.json();
-
-    setStep(3);
-    btn.innerHTML = '<span class="spinner"></span>Switching back to Arc…';
-    await ensureArcNetwork();
-    const arcProvider = new ethers.BrowserProvider(window.ethereum);
-    const arcSigner = await arcProvider.getSigner();
-    btn.innerHTML = '<span class="spinner"></span>Minting and creating escrow…';
-    showToast("Submitting to Gateway Minter on Arc…");
-    const minterAbi = ["function receiveMessage(bytes calldata message, bytes calldata attestation) external"];
-    const minterContract = new ethers.Contract(GATEWAY_MINTER_ADDRESS, minterAbi, arcSigner);
-    const mintTx = await minterContract.receiveMessage(attestation.message, attestation.signature);
-    showToast("Transaction sent — confirming on Arc…");
-    await waitWithRetry(mintTx.hash);
-    showToast("Escrow created via Circle Gateway!");
-    stepPanel.style.display = "none";
-    document.getElementById("createForm").reset();
-    escrowContract = new ethers.Contract(ESCROW_ADDRESS, ESCROW_ABI, arcSigner);
-    signer = arcSigner;
-    await loadLedger();
-  } catch (err) {
-    showToast(friendlyError(err), true);
-    stepPanel.style.display = "none";
-  } finally { btn.disabled = false; btn.textContent = "Fund via Circle Gateway"; }
-});
-
-function getSourceRpc(chain) {
-  return { ethereum: "https://rpc.sepolia.org", base: "https://sepolia.base.org", avalanche: "https://api.avax-test.network/ext/bc/C/rpc" }[chain] || "";
-}
-function getSourceNativeCurrency(chain) {
-  return { ethereum: { name: "Ethereum", symbol: "ETH", decimals: 18 }, base: { name: "Ethereum", symbol: "ETH", decimals: 18 }, avalanche: { name: "Avalanche", symbol: "AVAX", decimals: 18 } }[chain];
-}
-
 // ─── Ledger ───────────────────────────────────────────────────────────────────
 async function loadLedger() {
   const ledgerEl = document.getElementById("ledger");
-  ledgerEl.innerHTML = '<div class="ledger-empty">Loading…</div>';
-  let count;
-  try { count = await escrowContract.escrowCount(); }
-  catch { ledgerEl.innerHTML = '<div class="ledger-empty">Couldn\'t reach the contract.</div>'; return; }
-  const entries = [];
-  for (let i = 0; i < Number(count); i++) {
-    const e = await escrowContract.getEscrow(i);
-    const isPayer = e.payer.toLowerCase() === userAddress.toLowerCase();
-    const isPayee = e.payee.toLowerCase() === userAddress.toLowerCase();
-    const isArbiter = e.arbiter !== ethers.ZeroAddress && e.arbiter.toLowerCase() === userAddress.toLowerCase();
-    if (isPayer || isPayee || isArbiter) {
-      entries.push({ id: i, payer: e.payer, payee: e.payee, arbiter: e.arbiter, token: e.token, amount: e.amount, deadline: e.deadline, description: e.description, status: e.status, fundingPath: e.fundingPath, sourceDomain: e.sourceDomain, isPayer, isPayee, isArbiter });
-    }
+  const user = userAddress.toLowerCase();
+
+  // ── Phase 1: Render from local cache immediately ──────────────────────────
+  const cached = getCachedEscrows();
+  const myCached = cached.filter(e => {
+    return e.payer.toLowerCase() === user || e.payee.toLowerCase() === user ||
+           (e.arbiter && e.arbiter !== ethers.ZeroAddress && e.arbiter.toLowerCase() === user);
+  });
+
+  if (myCached.length > 0) {
+    ledgerEl.innerHTML = "";
+    for (const entry of myCached) { ledgerEl.appendChild(renderEntry(entry)); }
+  } else {
+    ledgerEl.innerHTML = '<div class="ledger-empty">Loading…</div>';
   }
-  if (entries.length === 0) { ledgerEl.innerHTML = '<div class="ledger-empty">No escrows yet. Create one above.</div>'; return; }
-  entries.sort((a, b) => b.id - a.id);
-  ledgerEl.innerHTML = "";
-  for (const entry of entries) { ledgerEl.appendChild(renderEntry(entry)); }
+
+  // ── Phase 2: Light RPC sync for status updates ────────────────────────────
+  const idsToSync = new Set(myCached.map(e => e.id));
+
+  let total = 0;
+  try {
+    const count = await retryRead(() => directCall("escrowCount", []));
+    total = Number(count);
+  } catch (err) {
+    console.warn("escrowCount failed:", err.message || err);
+    if (myCached.length === 0) {
+      ledgerEl.innerHTML = '<div class="ledger-empty">Could not reach the contract. Create an escrow to get started.</div>';
+    }
+    return;
+  }
+
+  // Check last 5 IDs for newly created escrows
+  for (let i = Math.max(0, total - 5); i < total; i++) {
+    idsToSync.add(i);
+  }
+
+  const synced = [];
+  const ids = Array.from(idsToSync).sort((a, b) => b - a);
+
+  for (let idx = 0; idx < ids.length; idx++) {
+    const id = ids[idx];
+    try {
+      const e = await retryRead(() => directCall("getEscrow", [id]));
+      const isPayer = e.payer.toLowerCase() === user;
+      const isPayee = e.payee.toLowerCase() === user;
+      const isArbiter = e.arbiter !== ethers.ZeroAddress && e.arbiter.toLowerCase() === user;
+      if (isPayer || isPayee || isArbiter) {
+        synced.push({ id, payer: e.payer, payee: e.payee, arbiter: e.arbiter, token: e.token, amount: String(e.amount), deadline: Number(e.deadline), description: e.description, status: Number(e.status), isPayer, isPayee, isArbiter });
+      }
+    } catch (err) {
+      // ID may not exist — skip
+    }
+    if (idx < ids.length - 1) await new Promise(r => setTimeout(r, 800));
+  }
+
+  if (synced.length > 0) {
+    const mergedMap = new Map();
+    for (const e of myCached) mergedMap.set(e.id, e);
+    for (const e of synced) mergedMap.set(e.id, e);
+    const merged = Array.from(mergedMap.values()).sort((a, b) => b.id - a.id);
+    setCachedEscrows(merged);
+
+    ledgerEl.innerHTML = "";
+    for (const entry of merged) { ledgerEl.appendChild(renderEntry(entry)); }
+  } else if (myCached.length === 0) {
+    ledgerEl.innerHTML = '<div class="ledger-empty">No escrows found for your address.</div>';
+  }
 }
 
 function renderEntry(e) {
@@ -948,13 +1000,11 @@ function renderEntry(e) {
   const amountStr = ethers.formatUnits(e.amount, USDC_DECIMALS);
   const deadlineDate = new Date(Number(e.deadline) * 1000);
   const deadlinePassed = Date.now() >= deadlineDate.getTime();
-  const isCrossChain = Number(e.fundingPath) === 1;
 
   let roleTags = "";
   if (e.isPayer) roleTags += '<span class="role-tag">YOU PAY</span>';
   if (e.isPayee) roleTags += '<span class="role-tag">YOU RECEIVE</span>';
   if (e.isArbiter) roleTags += '<span class="role-tag">YOU ARBITRATE</span>';
-  if (isCrossChain) roleTags += '<span class="crosschain-tag">CROSS-CHAIN</span>';
 
   div.innerHTML = `
     <div class="entry-top">
@@ -971,7 +1021,6 @@ function renderEntry(e) {
       <div><span class="addr">${shortAddr(e.payer)}</span> → <span class="addr">${shortAddr(e.payee)}</span></div>
       <div>${e.arbiter === ethers.ZeroAddress ? "No arbiter" : "Arbiter: " + shortAddr(e.arbiter)}</div>
       <div>${deadlinePassed ? "Auto-refund date passed: " : "Auto-refunds on "}${deadlineDate.toLocaleString()}</div>
-      ${isCrossChain ? `<div style="color:var(--gold);">Funded via Circle Gateway · source domain ${e.sourceDomain}</div>` : ""}
     </div>
     <div class="entry-actions"></div>
     <div class="notes-section"></div>
@@ -1041,8 +1090,8 @@ function renderNoteThread(container, e) {
 async function loadNoteThread(body, e, isParty) {
   body.innerHTML = '<div class="notes-loading">Loading notes…</div>';
   let notes;
-  try { notes = await escrowContract.getNotes(e.id); }
-  catch { body.innerHTML = '<div class="notes-loading">Couldn\'t load notes.</div>'; return; }
+  try { notes = await retryRead(() => directCall("getNotes", [e.id])); }
+  catch { body.innerHTML = '<div class="notes-loading">Could not load notes.</div>'; return; }
   const listHtml = notes.length === 0
     ? '<div class="notes-empty">No notes yet.</div>'
     : notes.map(n => `<div class="note"><div class="note-meta"><span class="addr">${shortAddr(n.author)}</span> · ${new Date(Number(n.timestamp) * 1000).toLocaleString()}</div><div class="note-text">${escapeHtml(n.text)}</div></div>`).join("");
